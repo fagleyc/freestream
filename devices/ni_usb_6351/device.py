@@ -111,6 +111,24 @@ def _decimate(carry: Optional[np.ndarray], data: np.ndarray,
     return out, new_carry
 
 
+def _scan_order(chans):
+    """Task scan order: the enabled channels, with Excitation converted LAST.
+
+    F16_Val LSWT, 2026-10-16/19: after the Pdiff transducer swap, Pdiff swings
+    3.4 V air-on (it was 0.84 V). Even with the absorber re-read, the residual
+    ghost of that step trails through Aft_Pitch (+14 uV/V = 0.63 lb Fz), then
+    AftYaw, FwdPitch and FwdYaw, air-on only. DAQmx converts channels in the
+    order they are added, not by ai number, so no spare input is needed: put
+    the constant Excitation readback (ai6) between Pdiff (ai7) and the wrap
+    to ai0. Pdiff's ghost then lands on a 5 V channel (~20 ppm, negligible
+    in the ratiometric bridges), and Excitation's own ghost on ai0 is the
+    same air-on and air-off, so the tare removes it. Every row is still
+    mapped by name downstream, so recorded files are unchanged in layout.
+    """
+    exc = [c for c in chans if c.name == "Excitation" and not c.balance]
+    return [c for c in chans if c not in exc] + exc
+
+
 def _ghost_estimate(rows: np.ndarray, pairs) -> Dict[str, float]:
     """Mean mux-settling residual per guarded channel [V].
 
@@ -315,7 +333,7 @@ class NiUsb6351:
         self._scan_total = 0
         self._triggered = False
         self._carry = None
-        self._chans = self.config.enabled_channels()
+        self._chans = _scan_order(self.config.enabled_channels())
         self._ao_chans = self.config.enabled_ao_channels()
         self._ci_chans = self.config.enabled_ci_channels()
         self._co_chans = self.config.enabled_co_channels()

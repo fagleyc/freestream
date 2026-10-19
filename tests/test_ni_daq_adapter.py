@@ -164,3 +164,32 @@ def test_extra_meta_stamps_active_tare():
         assert all(isinstance(v, float) for v in tare.values())
     finally:
         a.disconnect()
+
+
+def test_excitation_is_converted_last_so_pdiff_never_precedes_a_bridge():
+    """F16_Val 2026-10: Pdiff (3.4 V air-on) ghosted into Aft_Pitch through the absorber. Excitation (constant) must sit
+    between Pdiff and the wrap to ai0; the bridge after it still gets its absorber re-read."""
+    from ni_usb_6351.device import _scan_order
+    a = NiDaqAdapter(sim=True)
+    order = [c.name for c in _scan_order(a.config.enabled_channels())]
+    assert order == BRIDGES + ["Pdiff", "Excitation"]
+    dev = a._dev
+    dev._chans = _scan_order(a.config.enabled_channels())
+    scan = [(c.name, keep) for c, keep in dev._scan_list()]
+    assert scan[0] == ("N1", False) and scan[1] == ("N1", True)          # absorber after the wrap from Excitation
+    assert scan[-2:] == [("Pdiff", True), ("Excitation", True)]
+    assert all(not (scan[i][0] == "Pdiff" and scan[(i + 1) % len(scan)][0] in BRIDGES) for i in range(len(scan)))
+
+
+def test_recorded_channels_keep_their_names_with_the_new_scan_order():
+    a = NiDaqAdapter(sim=True)
+    a.connect()
+    try:
+        a.start()
+        time.sleep(0.6)
+        blk = a.drain_block()
+        assert {"N1", "Excitation", "Pdiff"} <= set(blk)
+        assert abs(float(np.mean(blk["Excitation"])) - 10.0) < 0.5    # the emulator's 10 V excitation lands on its own name
+    finally:
+        a.stop()
+        a.disconnect()
