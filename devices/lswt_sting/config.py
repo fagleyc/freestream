@@ -162,6 +162,12 @@ def _beta() -> StingAxisConfig:
                            direction=+1)
 
 
+#: axis fields that are never written to or read from a settings file:
+#: the open-loop zero reference (owned by the drive counter and
+#: ``sting_state.json``) and the brake wiring (owned by code)
+NOT_SAVED_AXIS_FIELDS = ("zeroed", "zero_offset_deg", "brake_output")
+
+
 @dataclass
 class StingConfig:
     """All user-tunable settings for the LSWT sting session."""
@@ -198,7 +204,7 @@ class StingConfig:
     force_sim: bool = False
     plot_window_s: float = 60.0
 
-    # ── position persistence (no brake — safety) ─────────────────────────
+    # ── position persistence (open loop — safety) ────────────────────────
     # The live angle is checkpointed to ``state_path`` continuously and
     # marked clean on orderly disconnect. On reconnect the zero
     # reference is restored so an abrupt shutdown does not lose the
@@ -220,7 +226,15 @@ class StingConfig:
 
     # ── serialization ────────────────────────────────────────────────────
     def to_dict(self) -> dict:
-        return asdict(self)
+        """Saved settings. The axis POSITION (``zeroed``,
+        ``zero_offset_deg``) and the brake WIRING (``brake_output``) are
+        left out on purpose (INC-20261201-LSWT): position lives only in
+        the drive and ``sting_state.json``, wiring only in code."""
+        d = asdict(self)
+        for ax in ("alpha", "beta"):
+            for k in NOT_SAVED_AXIS_FIELDS:
+                d[ax].pop(k, None)
+        return d
 
     @classmethod
     def from_dict(cls, d: dict) -> "StingConfig":
@@ -242,8 +256,16 @@ class StingConfig:
         def mk_axis(a: Optional[dict], default) -> StingAxisConfig:
             if not a:
                 return default()
-            return StingAxisConfig(**{k: v for k, v in a.items()
-                                      if k in ax_fields})
+            # position and brake wiring are never taken from a file
+            # (INC-20261201-LSWT): an old defaults.json carried
+            # brake_output=0 and a stale zero reference; the brake then
+            # never released, and a deleted sting_state.json would have
+            # let a stale zero drive absolute moves
+            ax = StingAxisConfig(**{k: v for k, v in a.items()
+                                    if k in ax_fields
+                                    and k not in NOT_SAVED_AXIS_FIELDS})
+            ax.brake_output = default().brake_output
+            return ax
 
         return cls(alpha=mk_axis(d.pop("alpha", None), _alpha),
                    beta=mk_axis(d.pop("beta", None), _beta),

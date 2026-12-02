@@ -1035,6 +1035,10 @@ class StingMainWindow(QMainWindow):
     def apply_config(self, cfg: StingConfig):
         """Adopt a loaded config: rebind the drive and refresh all tabs."""
         panel = self.panel
+        # files never carry position: keep the live zero reference
+        for ax in ("alpha", "beta"):
+            live, new = getattr(panel.config, ax), getattr(cfg, ax)
+            new.zeroed, new.zero_offset_deg = live.zeroed, live.zero_offset_deg
         panel.config = cfg
         panel.port.setCurrentText(cfg.com_port)
         panel.sim.setChecked(cfg.force_sim)

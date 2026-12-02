@@ -102,6 +102,21 @@ def test_sting_live_adapter_loads_device_defaults(isolated_defaults):
     assert a.config.force_sim is False
 
 
+def test_sting_stale_bundle_keeps_brake_and_live_zero(isolated_defaults):
+    """INC-20261201-LSWT: a Freestream defaults/config bundle saved before
+    the brake existed (brake_output 0, stale zero) must neither disable the
+    Alpha brake nor move the live zero reference."""
+    a = LswtStingAdapter(sim=False)
+    a.config.alpha.zeroed = True
+    a.config.alpha.zero_offset_deg = 12.5
+    stale = StingConfig().to_dict()
+    stale["alpha"].update(brake_output=0, zeroed=True, zero_offset_deg=0.0)
+    a.apply_config_dict(stale)
+    assert a.config.alpha.brake_output == 3
+    assert a.config.alpha.zeroed is True
+    assert a.config.alpha.zero_offset_deg == 12.5
+
+
 def test_sting_sim_adapter_stays_factory(isolated_defaults):
     StingConfig().save(isolated_defaults / "sting_defaults.json")
     marker = StingConfig.load(isolated_defaults / "sting_defaults.json")

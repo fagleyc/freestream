@@ -305,7 +305,8 @@ def test_brake_output_config_round_trip(tmp_path):
     p = tmp_path / "cfg.json"
     cfg.alpha.brake_output = 4
     cfg.save(p)
-    assert StingConfig.load(p).alpha.brake_output == 4
+    # brake wiring is owned by code, never by a file (INC-20261201-LSWT)
+    assert StingConfig.load(p).alpha.brake_output == 3
 
 
 def test_park_runs_on_disconnect(tmp_path):

@@ -77,7 +77,16 @@ class LswtStingAdapter(ConfigurableAdapter):
         """Generic apply + rebind, then re-assert the adapter invariants:
         sim/live is Freestream's switch (never a loaded ``force_sim``), and
         in sim both axes stay zeroed so angle moves keep working."""
+        # a loaded/saved config never carries position: keep the LIVE
+        # zero reference across Load Config, defaults and dialog Cancel
+        keep = {ax: (getattr(self._cfg, ax).zeroed,
+                     getattr(self._cfg, ax).zero_offset_deg)
+                for ax in ("alpha", "beta")}
         super().apply_config_dict(data)
+        for ax, (z, off) in keep.items():
+            getattr(self._cfg, ax).zeroed = z
+            getattr(self._cfg, ax).zero_offset_deg = off
+        self.rebind_driver_config()
         self._cfg.force_sim = self._sim
         if self._sim:
             for ax in (self._cfg.alpha, self._cfg.beta):

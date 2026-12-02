@@ -80,7 +80,7 @@ axis:</p>
 counter (<code>PR</code>), zeroed with <code>PZ</code>. The position
 loop runs INSIDE the indexers — the host loads a distance, starts the
 move, and polls status until READY.</p>
-<div class="warn"><b>Open loop — no encoder, no brake.</b> Angle is
+<div class="warn"><b>Open loop — no encoder.</b> Alpha has a fail-safe brake on SX output O3 (released only while moving); Beta has none. Angle is
 tracked by the indexer step counter. The counter zero is established by
 the operator: physically set the sting to a known angle, enter it, and
 Zero the axis (<code>PZ</code>). Until an axis is zeroed, absolute
@@ -259,10 +259,14 @@ for the next connect (send Z at connect, poll period).</p>
 </table>
 
 <h2 id="safety">6 · Safety &amp; interlocks</h2>
-<div class="danger"><b>The sting has no brake.</b> Park is the rest
+<div class="danger"><b>Position after a power loss.</b> Park (+30°) is the rest
 position; parking on disconnect is ON by default. The live angle is
-checkpointed continuously, and an interpreter-exit hook parks and
-saves as a last line of defence.</div>
+checkpointed to <code>sting_state.json</code> every 2 s and restored on
+reconnect; an interpreter-exit hook parks and saves as a last line of
+defence. Settings files never carry the position or the brake channel.
+After an outage: reconnect, check the restored angle with an
+inclinometer, then drive to +30°. Delete <code>sting_state.json</code>
+only if the angle is wrong, and then re-zero at the +30° stop.</div>
 <ul>
 <li><b>STOP ALL / E-stop</b> — writes <code>1S</code>/<code>2S</code>
 immediately from the calling thread, no echo wait, no queueing behind

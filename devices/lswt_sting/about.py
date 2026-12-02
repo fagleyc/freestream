@@ -1,6 +1,6 @@
 """Version + about metadata for lswt_sting."""
 
-__version__ = "1.1.0"
+__version__ = "1.2.0"
 
 APP_NAME = "LSWT Sting Drive"
 AUTHOR = "C. Fagley"
@@ -14,11 +14,18 @@ SUMMARY = (
     "deployed C# Tool_LSWT_Sting. Open-loop position (indexer step "
     "counter, operator zeroing), host-side soft limits, latched stall "
     "faults, park-on-disconnect and continuous position checkpointing "
-    "— the sting has no brake."
+    "— Alpha has a fail-safe brake on SX output O3; Beta has none."
 )
 
 #: (version, date, summary) — newest first
 VERSION_HISTORY = [
+    ("1.2.0", "2026-12-02",
+     "INC-20261201-LSWT: settings files (defaults.json, saved configs) "
+     "no longer carry the axis position (zeroed, zero offset) or the "
+     "brake channel. Alpha's brake is always O3 from code; the live "
+     "zero survives config loads; position comes only from the drive "
+     "and sting_state.json. LIVE warnings for a missing brake output "
+     "and a missing sting_state.json."),
     ("1.1.0", "2026-07-22",
      "Axis direction signs field-verified on the rig (Alpha −1, "
      "Beta +1 — the legacy absolute path carried a dormant Beta sign "

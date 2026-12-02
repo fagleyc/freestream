@@ -162,7 +162,7 @@ class StingDrive:
                                         name="sting-poll", daemon=True)
         self._thread.start()
         self._connected = True
-        # no brake: if the process dies without disconnect(), park and
+        # open loop: if the process dies without disconnect(), park and
         # checkpoint on interpreter exit as a last line of defence
         atexit.register(self._atexit_disconnect)
         mode = "SIM" if self._sim else f"LIVE on {cfg.com_port}"
@@ -257,6 +257,11 @@ class StingDrive:
                     f"{st.cfg.name} brake: O{st.cfg.brake_output} set "
                     f"to Moving/Not-Moving (released while moving, "
                     f"engaged at rest)")
+        if (self._alpha.cfg.enabled and not self._alpha.cfg.brake_output
+                and not self._sim):
+            self._status("WARNING: Alpha has NO brake output configured — "
+                         "the brake will never release and moves will "
+                         "fight it. Alpha's brake is wired to O3.")
         # idle shutdown: de-energize configured axes now that init is
         # done (brake engaged since not moving) — kills the stepper
         # holding-current chopping EMI in the balance wiring
@@ -355,7 +360,7 @@ class StingDrive:
             except Exception:                       # noqa: BLE001
                 pass
 
-    # ── position persistence (no brake — safety) ─────────────────────────
+    # ── position persistence (open loop — safety) ────────────────────────
     def _save_state(self, clean: bool) -> None:
         """Checkpoint the live position atomically; never raises."""
         try:
@@ -387,6 +392,10 @@ class StingDrive:
         try:
             state = json.loads(path.read_text(encoding="utf-8"))
         except FileNotFoundError:
+            if not self._sim:
+                self._status("No saved sting position (sting_state.json "
+                             "missing) — set the sting at the +30° stop "
+                             "and Zero before absolute moves.")
             return
         except Exception as exc:                    # noqa: BLE001
             self._status(f"Could not read saved position: {exc}")
@@ -414,8 +423,10 @@ class StingDrive:
         if not clean:
             self._status(
                 "WARNING: previous session did NOT shut down cleanly — "
-                "the sting has no brake and may have moved. VERIFY the "
-                "angle physically before absolute moves, or re-zero.")
+                "if the sting was MOVING it may have lost steps (Beta "
+                "has no brake). VERIFY the angle physically before "
+                "absolute moves, or re-zero. Do not delete "
+                "sting_state.json unless you re-zero afterwards.")
 
     def _park_alpha(self) -> None:
         """Blocking park move (legacy 'off position', ~+29.3°)."""

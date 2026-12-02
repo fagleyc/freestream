@@ -3,6 +3,7 @@ emulator, sim device lifecycle, fault/watchdog paths, and byte-accuracy
 of the command stream vs. the legacy C# tool. No hardware required.
 """
 
+import json
 import sys
 import tempfile
 import time
@@ -137,8 +138,9 @@ def test_config_json_roundtrip():
         back = StingConfig.load(p)
     assert back.poll_ms == 99
     assert back.com_port == "COM7"
-    assert back.alpha.zero_offset_deg == 1.5
-    assert back.alpha.zeroed is True
+    # position is never restored from a settings file (INC-20261201-LSWT)
+    assert back.alpha.zero_offset_deg == 0.0
+    assert back.alpha.zeroed is False
     assert back.beta.min_deg == -5.0
     assert back.beta.enabled is False
     # legacy motion parameters survive as the exact on-wire strings
@@ -155,7 +157,7 @@ def test_config_unknown_keys_tolerated():
     d["alpha"]["mystery_axis_field"] = "??"
     d["alpha"]["zero_offset_deg"] = 7.0
     back = StingConfig.from_dict(d)
-    assert back.alpha.zero_offset_deg == 7.0
+    assert back.alpha.zero_offset_deg == 0.0      # position never from file
     assert back.beta.unit == "2"
     # missing axis dict falls back to the per-axis defaults
     d2 = {"poll_ms": 123}
@@ -573,3 +575,31 @@ def _run_all():
 
 if __name__ == "__main__":
     _run_all()
+
+
+# ── INC-20261201-LSWT: settings files never carry position or brake wiring
+def test_stale_defaults_cannot_disable_alpha_brake():
+    d = StingConfig().to_dict()
+    d["alpha"]["brake_output"] = 0          # pre-2026-07-23 defaults file
+    d["beta"]["brake_output"] = 2
+    back = StingConfig.from_dict(d)
+    assert back.alpha.brake_output == 3
+    assert back.beta.brake_output == 0
+
+
+def test_stale_defaults_cannot_zero_an_axis(tmp_path, monkeypatch):
+    from lswt_sting.config import load_startup_config
+    p = tmp_path / "defaults.json"
+    monkeypatch.setenv("LSWT_STING_DEFAULTS", str(p))
+    d = StingConfig().to_dict()
+    d["alpha"].update(zeroed=True, zero_offset_deg=30.0)
+    p.write_text(json.dumps(d), encoding="utf-8")
+    cfg = load_startup_config()
+    assert cfg.alpha.zeroed is False and cfg.alpha.zero_offset_deg == 0.0
+
+
+def test_saved_settings_omit_position_and_brake():
+    d = StingConfig().to_dict()
+    for ax in ("alpha", "beta"):
+        for k in ("zeroed", "zero_offset_deg", "brake_output"):
+            assert k not in d[ax]
